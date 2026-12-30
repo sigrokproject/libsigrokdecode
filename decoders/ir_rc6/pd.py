@@ -144,10 +144,11 @@ class Decoder(srd.Decoder):
             if self.state == 'DATA':
                 conditions.append({'skip': self.halfbit * 6})
             (self.ir,) = self.wait(conditions)
+            num_bits = len(self.bits)
 
-            if len(conditions) == 2:
-                if self.matched[1]:
-                    self.state = 'IDLE'
+            timeout = len(conditions) == 2 and self.matched[1]
+            if timeout:
+                self.state = 'IDLE'
 
             self.edges.append(self.samplenum)
             if len(self.edges) < 2:
@@ -193,7 +194,12 @@ class Decoder(srd.Decoder):
                     self.putb(self.bits[-1], [0, ['%d' % value]]) # Add bit.
 
             if len(self.bits) > 0:
-                self.handle_bit()
+                # An edge doesn't always complete a bit. Handle each bit once.
+                if len(self.bits) != num_bits:
+                    self.handle_bit()
+                # The timeout can complete the last bit, which sets the DATA state.
+                if timeout:
+                    self.state = 'IDLE'
                 if self.state == 'IDLE':
                     self.handle_package()
 
